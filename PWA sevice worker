@@ -1,0 +1,58 @@
+// Service Worker Version
+const CACHE_NAME = 'task-manager-cache-v1';
+// App ရဲ့ အခြေခံ ဖိုင်များအားလုံးကို ဤစာရင်းတွင် ထည့်သွင်းထားရပါမည်။
+const urlsToCache = [
+    'daily_task_manager.html',
+    'manifest.json',
+    'https://cdn.tailwindcss.com',
+    'https://fonts.googleapis.com/css2?family=Padauk:wght@400;700&display=swap',
+    'https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'
+    // Firebase related scripts are dynamic and should generally not be fully cached here.
+];
+
+// Installation: Cache static assets
+self.addEventListener('install', event => {
+    console.log('[ServiceWorker] Installing and caching assets...');
+    event.waitUntil(
+        caches.open(CACHE_NAME)
+            .then(cache => {
+                // We use 'catch' here because some third-party URLs might fail to cache
+                return cache.addAll(urlsToCache).catch(err => {
+                    console.warn('[ServiceWorker] Some cache requests failed:', err);
+                });
+            })
+    );
+});
+
+// Fetching: Serve from cache first, then fall back to network
+self.addEventListener('fetch', event => {
+    event.respondWith(
+        caches.match(event.request)
+            .then(response => {
+                // Cache hit - return response
+                if (response) {
+                    return response;
+                }
+                // No cache hit - fetch from network
+                return fetch(event.request);
+            })
+    );
+});
+
+// Activation: Clean up old caches
+self.addEventListener('activate', event => {
+    console.log('[ServiceWorker] Activating and cleaning up old caches...');
+    const cacheWhitelist = [CACHE_NAME];
+    event.waitUntil(
+        caches.keys().then(cacheNames => {
+            return Promise.all(
+                cacheNames.map(cacheName => {
+                    // Delete caches that are not in the whitelist
+                    if (cacheWhitelist.indexOf(cacheName) === -1) {
+                        return caches.delete(cacheName);
+                    }
+                })
+            );
+        })
+    );
+});

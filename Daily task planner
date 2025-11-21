@@ -1,0 +1,488 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>နေ့စဉ် လုပ်ငန်းဆောင်တာ မှတ်တမ်း (Firebase)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Padauk:wght@400;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- PWA: Manifest Link -->
+    <link rel="manifest" href="manifest.json">
+    <style>
+        body {
+            font-family: 'Padauk', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .task-checkbox:checked + div {
+            text-decoration: line-through;
+            color: #9ca3af;
+        }
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+        /* Modal Backdrop */
+        .modal-backdrop {
+            background-color: rgba(0, 0, 0, 0.5);
+            visibility: hidden;
+            opacity: 0;
+            transition: opacity 0.3s, visibility 0.3s;
+        }
+        .modal-backdrop.open {
+            visibility: visible;
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="text-gray-800 min-h-screen flex items-center justify-center p-4">
+
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-xl overflow-hidden">
+        
+        <!-- Header Section -->
+        <div class="bg-indigo-600 p-6 text-white relative overflow-hidden">
+            <div class="absolute top-0 right-0 -mr-8 -mt-8 w-32 h-32 rounded-full bg-indigo-500 opacity-50 blur-xl"></div>
+            <div class="absolute bottom-0 left-0 -ml-8 -mb-8 w-24 h-24 rounded-full bg-indigo-400 opacity-50 blur-xl"></div>
+            
+            <div class="relative z-10">
+                <h1 class="text-2xl font-bold mb-1">နေ့စဉ် လုပ်ငန်းမှတ်တမ်း</h1>
+                <p class="text-indigo-100 text-sm" id="current-date">Today</p>
+                <p class="text-indigo-200 text-xs mt-2 truncate">
+                    <i class="fas fa-user-circle mr-1"></i> User ID: <span id="user-id">Loading...</span>
+                </p>
+                
+                <!-- Progress Card -->
+                <div class="mt-4 bg-white/20 backdrop-blur-md rounded-xl p-4 border border-white/10">
+                    <div class="flex justify-between items-end mb-2">
+                        <div>
+                            <span class="text-xs text-indigo-100 uppercase tracking-wider">ပြီးစီးမှု အခြေအနေ</span>
+                            <div class="text-2xl font-bold" id="progress-text">0%</div>
+                        </div>
+                        <div class="text-right">
+                            <span class="text-xs text-indigo-100" id="tasks-count">0/0 ပြီးစီး</span>
+                        </div>
+                    </div>
+                    <div class="w-full bg-indigo-900/30 rounded-full h-2">
+                        <div id="progress-bar" class="bg-yellow-400 h-2 rounded-full transition-all duration-500" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Input Section -->
+        <div class="p-6 pb-2">
+            <form id="task-form" class="relative">
+                <div class="flex gap-2 mb-3">
+                    <input type="text" id="task-input" placeholder="အလုပ်အသစ် ထည့်ရန်..." 
+                        class="w-full bg-gray-50 border border-gray-200 rounded-xl px-4 py-3 focus:outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all">
+                </div>
+                
+                <div class="flex gap-2 justify-between items-center">
+                    <div class="flex gap-2">
+                        <select id="category-select" class="bg-gray-50 text-sm border border-gray-200 rounded-lg px-3 py-2 focus:outline-none text-gray-600">
+                            <option value="work">💼 အလုပ်</option>
+                            <option value="personal">🏠 ကိုယ်ပိုင်</option>
+                            <option value="health">❤️ ကျန်းမာရေး</option>
+                            <option value="shopping">🛒 ဈေးဝယ်</option>
+                        </select>
+                    </div>
+                    <button type="submit" id="submit-btn" class="bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-2 rounded-lg shadow-md shadow-indigo-200 transition-all transform hover:scale-105 active:scale-95 font-bold text-sm" disabled>
+                        <i class="fas fa-plus mr-1"></i> ထည့်မည်
+                    </button>
+                </div>
+            </form>
+        </div>
+
+        <!-- Filter Tabs -->
+        <div class="px-6 flex gap-4 border-b border-gray-100">
+            <button onclick="filterTasks('all')" class="filter-btn active text-indigo-600 border-b-2 border-indigo-600 pb-2 text-sm font-bold px-2" data-filter="all">အားလုံး</button>
+            <button onclick="filterTasks('pending')" class="filter-btn text-gray-400 hover:text-gray-600 pb-2 text-sm font-bold px-2" data-filter="pending">လက်ကျန်</button>
+            <button onclick="filterTasks('completed')" class="filter-btn text-gray-400 hover:text-gray-600 pb-2 text-sm font-bold px-2" data-filter="completed">ပြီးစီး</button>
+        </div>
+
+        <!-- Task List -->
+        <div class="p-6 h-80 overflow-y-auto" id="task-list">
+            <!-- Loading Indicator -->
+            <div id="loading-indicator" class="text-center text-gray-500 mt-10">
+                <i class="fas fa-spinner fa-spin text-2xl mb-3"></i>
+                <p>ဒေတာများ ဆွဲယူနေပါသည်...</p>
+            </div>
+            <!-- Tasks will be injected here -->
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="toast" class="fixed bottom-5 bg-gray-800 text-white px-6 py-3 rounded-full shadow-lg transform translate-y-20 opacity-0 transition-all duration-300 z-50 flex items-center gap-2">
+        <i class="fas fa-check-circle text-green-400"></i>
+        <span id="toast-message">Success</span>
+    </div>
+
+    <!-- Custom Delete Modal -->
+    <div id="delete-modal" class="modal-backdrop fixed inset-0 flex items-center justify-center p-4 z-50">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6 transform scale-95 transition-transform duration-300">
+            <h3 class="text-xl font-bold mb-3 text-red-600"><i class="fas fa-exclamation-triangle mr-2"></i> ဖျက်သိမ်းရန် အတည်ပြုပါ</h3>
+            <p class="text-gray-600 mb-6">
+                <span id="task-to-delete-text" class="font-medium text-gray-800"></span> အမည်ရှိ အလုပ်ကို ဖျက်ပစ်တော့မှာ သေချာပါသလား?
+            </p>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeModal()" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition-colors">
+                    မဖျက်တော့ပါ
+                </button>
+                <button onclick="confirmDelete()" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors shadow-md shadow-red-200">
+                    ဖျက်မည်
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // --- Firebase Setup and Imports ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, addDoc, updateDoc, deleteDoc, onSnapshot, collection, query, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Global variables provided by the Canvas environment
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false;
+        let tasks = []; // Local array to hold tasks fetched from Firestore
+        let taskToDeleteId = null; // ID of the task currently selected for deletion
+
+        setLogLevel('Debug'); // Enable Firebase logging
+
+        // --- PWA Service Worker Registration ---
+        // For PWA to work, you must also provide a manifest.json and service-worker.js file 
+        // in your server root directory.
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('service-worker.js')
+                    .then(registration => {
+                        console.log('PWA ServiceWorker registration successful with scope:', registration.scope);
+                    })
+                    .catch(error => {
+                        console.log('PWA ServiceWorker registration failed:', error);
+                    });
+            });
+        }
+        
+        // Category Configuration (remains local)
+        const categories = {
+            work: { color: 'bg-blue-100 text-blue-600', icon: 'briefcase', label: 'အလုပ်' },
+            personal: { color: 'bg-purple-100 text-purple-600', icon: 'home', label: 'ကိုယ်ပိုင်' },
+            health: { color: 'bg-red-100 text-red-600', icon: 'heart', label: 'ကျန်းမာရေး' },
+            shopping: { color: 'bg-green-100 text-green-600', icon: 'shopping-cart', label: 'ဈေးဝယ်' }
+        };
+
+        // DOM Elements
+        const taskForm = document.getElementById('task-form');
+        const taskInput = document.getElementById('task-input');
+        const categorySelect = document.getElementById('category-select');
+        const taskList = document.getElementById('task-list');
+        const progressBar = document.getElementById('progress-bar');
+        const progressText = document.getElementById('progress-text');
+        const tasksCount = document.getElementById('tasks-count');
+        const currentDateEl = document.getElementById('current-date');
+        const userIdEl = document.getElementById('user-id');
+        const submitBtn = document.getElementById('submit-btn');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const deleteModal = document.getElementById('delete-modal');
+        const taskToDeleteTextEl = document.getElementById('task-to-delete-text');
+        
+        let currentFilter = 'all';
+
+        // --- Initialization and Authentication ---
+
+        function updateDate() {
+            const options = { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' };
+            currentDateEl.textContent = new Date().toLocaleDateString('en-US', options);
+        }
+        
+        function initFirebase() {
+            if (!firebaseConfig) {
+                console.error("Firebase config is missing.");
+                return;
+            }
+
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            updateDate();
+
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    isAuthReady = true;
+                    userIdEl.textContent = userId;
+                    submitBtn.disabled = false;
+                    console.log("Firebase Auth Ready. User ID:", userId);
+                    listenForTasks(); // Start listening for data
+                } else {
+                    // Sign in either with custom token or anonymously
+                    try {
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    } catch (error) {
+                        console.error("Authentication failed:", error);
+                        userIdEl.textContent = 'Auth Failed';
+                        loadingIndicator.innerHTML = '<p class="text-red-500">Authentication failed. Check console for details.</p>';
+                    }
+                }
+            });
+        }
+
+        const getTasksCollectionRef = (uid) => collection(db, 'artifacts', appId, 'users', uid, 'tasks');
+
+        function listenForTasks() {
+            if (!isAuthReady || !db || !userId) return;
+
+            // Show loading indicator before fetching
+            loadingIndicator.style.display = 'block';
+            taskList.innerHTML = ''; 
+
+            const tasksQuery = query(getTasksCollectionRef(userId));
+
+            // Set up real-time listener
+            onSnapshot(tasksQuery, (snapshot) => {
+                loadingIndicator.style.display = 'none';
+
+                tasks = snapshot.docs.map(doc => ({
+                    id: doc.id, // Use Firestore Doc ID as unique ID
+                    ...doc.data()
+                }));
+                // Sort by creation time (newest first)
+                tasks.sort((a, b) => b.createdAt.toDate().getTime() - a.createdAt.toDate().getTime()); 
+                
+                console.log("Tasks updated from Firestore:", tasks);
+                renderTasks();
+            }, (error) => {
+                console.error("Error listening to tasks:", error);
+                loadingIndicator.innerHTML = `<p class="text-red-500">Error loading tasks: ${error.message}</p>`;
+            });
+        }
+
+        // --- CRUD Operations (using Firestore) ---
+
+        taskForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            await addTask();
+        });
+
+        async function addTask() {
+            if (!isAuthReady) {
+                showToast('Authentication မပြီးသေးပါ', 'red');
+                return;
+            }
+
+            const text = taskInput.value.trim();
+            const category = categorySelect.value;
+            
+            if (text === '') return;
+
+            const newTask = {
+                text: text,
+                category: category,
+                completed: false,
+                createdAt: new Date() // Firestore Timestamp
+            };
+
+            try {
+                await addDoc(getTasksCollectionRef(userId), newTask);
+                taskInput.value = '';
+                showToast('အလုပ်အသစ် ထည့်သွင်းပြီးပါပြီ', 'green');
+            } catch (error) {
+                console.error("Error adding document: ", error);
+                showToast('အလုပ်ထည့်ရာတွင် အမှားဖြစ်ပွားသည်', 'red');
+            }
+        }
+
+        async function toggleTask(taskId, isCompleted) {
+            if (!isAuthReady) {
+                showToast('Authentication မပြီးသေးပါ', 'red');
+                return;
+            }
+            
+            const taskRef = doc(db, 'artifacts', appId, 'users', userId, 'tasks', taskId);
+            
+            try {
+                await updateDoc(taskRef, { completed: !isCompleted });
+            } catch (error) {
+                console.error("Error updating document: ", error);
+                showToast('အလုပ် အခြေအနေ ပြောင်းရာတွင် အမှားဖြစ်ပွားသည်', 'red');
+            }
+        }
+
+        // Deletion Process Start
+        window.openModal = (taskId, taskText) => {
+            taskToDeleteId = taskId;
+            taskToDeleteTextEl.textContent = taskText;
+            deleteModal.classList.add('open');
+            document.querySelector('#delete-modal > div').classList.remove('scale-95');
+        }
+
+        window.closeModal = () => {
+            taskToDeleteId = null;
+            document.querySelector('#delete-modal > div').classList.add('scale-95');
+            setTimeout(() => {
+                deleteModal.classList.remove('open');
+            }, 300);
+        }
+
+        async function confirmDelete() {
+            if (!isAuthReady || !taskToDeleteId) {
+                closeModal();
+                return;
+            }
+
+            const taskId = taskToDeleteId;
+            const taskRef = doc(db, 'artifacts', appId, 'users', userId, 'tasks', taskId);
+
+            try {
+                await deleteDoc(taskRef);
+                showToast('အလုပ်ကို ဖျက်ပြီးပါပြီ', 'green');
+            } catch (error) {
+                console.error("Error deleting document: ", error);
+                showToast('အလုပ်ဖျက်ရာတွင် အမှားဖြစ်ပွားသည်', 'red');
+            } finally {
+                closeModal();
+            }
+        }
+        
+        // --- UI Rendering and Filtering ---
+
+        window.filterTasks = (filterType) => {
+            currentFilter = filterType;
+            
+            // Update Tabs UI
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                if(btn.dataset.filter === filterType) {
+                    btn.classList.remove('text-gray-400', 'hover:text-gray-600');
+                    btn.classList.add('text-indigo-600', 'border-b-2', 'border-indigo-600');
+                } else {
+                    btn.classList.add('text-gray-400', 'hover:text-gray-600');
+                    btn.classList.remove('text-indigo-600', 'border-b-2', 'border-indigo-600');
+                }
+            });
+
+            renderTasks();
+        }
+
+        function renderTasks() {
+            taskList.innerHTML = '';
+            
+            let filteredTasks = tasks;
+            if (currentFilter === 'pending') filteredTasks = tasks.filter(t => !t.completed);
+            if (currentFilter === 'completed') filteredTasks = tasks.filter(t => t.completed);
+
+            updateStats();
+
+            if (filteredTasks.length === 0) {
+                const emptyMsg = currentFilter === 'completed' ? "ပြီးစီးသော အလုပ်များ မရှိပါ" : 
+                                 currentFilter === 'pending' ? "လက်ကျန် အလုပ်များ မရှိပါ" : 
+                                 "မှတ်သားထားသော အလုပ်များ မရှိသေးပါ";
+                
+                taskList.innerHTML = `
+                    <div class="text-center text-gray-400 mt-10 fade-in">
+                        <i class="fas fa-clipboard-check text-4xl mb-3 opacity-30"></i>
+                        <p>${emptyMsg}</p>
+                    </div>
+                `;
+                return;
+            }
+
+            filteredTasks.forEach(task => {
+                const catConfig = categories[task.category];
+                const item = document.createElement('div');
+                item.className = `bg-white border border-gray-100 rounded-xl p-3 mb-3 flex items-center gap-3 shadow-sm hover:shadow-md transition-all fade-in ${task.completed ? 'opacity-75' : ''}`;
+                
+                // Note: The onchange/onclick functions use task.id (Firestore doc ID) and task.completed
+                item.innerHTML = `
+                    <div class="relative">
+                        <input type="checkbox" 
+                            ${task.completed ? 'checked' : ''} 
+                            onchange="toggleTask('${task.id}', ${task.completed})"
+                            class="task-checkbox appearance-none w-6 h-6 border-2 border-indigo-200 rounded-full checked:bg-green-500 checked:border-green-500 cursor-pointer transition-all"
+                        >
+                        <i class="fas fa-check text-white text-xs absolute top-1.5 left-1.5 pointer-events-none ${task.completed ? 'block' : 'hidden'}"></i>
+                    </div>
+                    
+                    <div class="flex-1 min-w-0 cursor-pointer" onclick="toggleTask('${task.id}', ${task.completed})">
+                        <p class="text-gray-700 font-medium truncate ${task.completed ? 'line-through text-gray-400' : ''}">${task.text}</p>
+                        <span class="inline-flex items-center text-xs ${catConfig.color} px-2 py-0.5 rounded mt-1">
+                            <i class="fas fa-${catConfig.icon} mr-1 text-[10px]"></i> ${catConfig.label}
+                        </span>
+                    </div>
+
+                    <button onclick="openModal('${task.id}', '${task.text.replace(/'/g, "\\'")}')" class="text-gray-300 hover:text-red-500 p-2 transition-colors">
+                        <i class="fas fa-trash-alt"></i>
+                    </button>
+                `;
+                taskList.appendChild(item);
+            });
+        }
+
+        function updateStats() {
+            const total = tasks.length;
+            const completed = tasks.filter(t => t.completed).length;
+            const percentage = total === 0 ? 0 : Math.round((completed / total) * 100);
+
+            progressText.innerText = `${percentage}%`;
+            tasksCount.innerText = `${completed}/${total} ပြီးစီး`;
+            progressBar.style.width = `${percentage}%`;
+            
+            // Change color based on completion
+            if(percentage === 100 && total > 0) {
+                progressBar.classList.remove('bg-yellow-400');
+                progressBar.classList.add('bg-green-400');
+            } else {
+                progressBar.classList.add('bg-yellow-400');
+                progressBar.classList.remove('bg-green-400');
+            }
+        }
+
+        function showToast(message, type = 'green') {
+            const toast = document.getElementById('toast');
+            const msg = document.getElementById('toast-message');
+            const icon = toast.querySelector('i');
+            
+            msg.innerText = message;
+            icon.className = `fas fa-${type === 'green' ? 'check-circle' : 'exclamation-circle'} ${type === 'green' ? 'text-green-400' : 'text-red-400'}`;
+            
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 3000);
+        }
+        
+        // Start the application
+        initFirebase();
+
+    </script>
+</body>
+</html>
+
